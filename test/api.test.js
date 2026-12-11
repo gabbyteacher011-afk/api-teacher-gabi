@@ -129,6 +129,16 @@ const eq = (a, b, m) => { try { assert.deepStrictEqual(a, b); pass++; } catch (e
   /* ---- entregas e devoluções ---- */
   const sub = { items: { h1: { html: '<p>minha resposta</p>', files: [], status: 'rascunho', updatedAt: '2026-11-05T10:00:00.000Z', submittedAt: '' } } };
   ok((await call('PUT', '/me/submissions', sub, A1)).s === 200, 'aluno salva rascunho');
+  /* ---- checklist do Weekly Study Plan ---- */
+  const chk = { p1: { 'a1': '2026-11-09T10:00', 'd2:1': '2026-11-10T09:30' } };
+  ok((await call('PUT', '/me/submissions', { items: {}, plan: chk }, A1)).s === 200, 'aluno marca atividades do plano');
+  eq((await call('GET', '/me/bundle', undefined, A1)).d.submissions.plan, chk, 'aluno lê as próprias marcações');
+  ok((await call('GET', '/me/bundle', undefined, A1)).d.submissions.items.h1, 'marcações não apagam as entregas');
+  eq(((await call('GET', '/sync', undefined, T)).d.submissions[a1.id] || {}).plan, chk, 'professora vê as marcações do aluno');
+  ok((await call('PUT', '/me/submissions', { plan: { 'x y': {} } }, A1)).s === 400, 'plano com id inválido: 400');
+  ok((await call('PUT', '/me/submissions', { plan: { p1: { a: 5 } } }, A1)).s === 400, 'marcação com valor inválido: 400');
+  ok((await call('PUT', '/me/submissions', { plan: { p1: {} } }, T)).s === 403, 'professora não grava marcações de aluno');
+  ok((await call('GET', '/me/bundle', undefined, A2)).d.submissions === null, 'outro aluno não vê as marcações');
   ok((await call('PUT', '/me/submissions', { items: { h2: { html: 'x', status: 'entregue' } } }, A1)).s === 403, 'aluno não escreve em homework alheio');
   ok((await call('PUT', '/me/submissions', { items: { h1: { html: 'x', status: 'corrigida' } } }, A1)).s === 400, 'status inválido: 400');
   ok((await call('PUT', '/me/submissions', { items: { h1: { html: 'x'.repeat(40001), status: 'entregue' } } }, A1)).s === 400, 'documento gigante: 400');

@@ -492,5 +492,12 @@ CREATE TABLE portal_snapshots (
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
 
+-- Marcações do checklist do Weekly Study Plan feitas pelo aluno: { idDoPlano: { idDaAtividade: data/hora } }.
+CREATE TABLE plan_checks (
+  user_id     text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  doc         jsonb NOT NULL,
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+
 -- Uma única professora no sistema.
 CREATE UNIQUE INDEX users_one_teacher ON users ((role)) WHERE role = 'professora';

@@ -117,7 +117,9 @@ route('GET', '/sync', 'teacher', async () => {
 route('GET', '/me/bundle', 'any', async ({ user }) => ({ portal: await P.getPortal(user.id), submissions: (await P.subsFor([user.id]))[user.id] || null, returns: await P.retsFor(user.id) }));
 route('PUT', '/me/submissions', 'any', async ({ user, body }) => {
   if (user.role === 'professora') throw new HttpError(403, 'Apenas contas de aluno entregam homework.');
-  await P.writeSubs(user.id, body.items); return { ok: true };
+  await P.writeSubs(user.id, body.items || {});
+  if (body.plan !== undefined) await P.writePlan(user.id, body.plan);
+  return { ok: true };
 });
 route('PUT', '/portal/:uid', 'teacher', async ({ params, body }) => { await P.setPortal(params.uid, body); return { ok: true }; });
 route('DELETE', '/portal/:uid', 'teacher', async ({ params }) => { await P.delPortal(params.uid); return { ok: true }; });

@@ -16,11 +16,39 @@ async function setPortal(userId, doc) {
 }
 const delPortal = userId => query('DELETE FROM portal_snapshots WHERE user_id = $1', [userId]);
 
+/* ---- marcações do Weekly Study Plan (checklist do aluno) ---- */
+let planReady = null;
+const ensurePlan = () => planReady || (planReady = query(`CREATE TABLE IF NOT EXISTS plan_checks (
+  user_id text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, doc jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())`).catch(e => { planReady = null; throw e; }));
+async function mergePlans(out, userIds) {
+  await ensurePlan();
+  const r = await query(`SELECT user_id, doc FROM plan_checks${userIds ? ' WHERE user_id = ANY($1)' : ''}`, userIds ? [userIds] : []);
+  for (const x of r.rows) { const d = out[x.user_id] = out[x.user_id] || { v: 1, items: {} }; d.plan = x.doc; }
+}
+/* plan = { <idDoPlano>: { <idDaAtividade>: "AAAA-MM-DDTHH:MM" } } */
+async function writePlan(userId, plan) {
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new HttpError(400, 'Marcações do plano inválidas.');
+  const clean = {};
+  for (const [pid, acts] of Object.entries(plan)) {
+    if (!/^[\w-]{1,64}$/.test(pid) || !acts || typeof acts !== 'object' || Array.isArray(acts)) throw new HttpError(400, 'Marcações do plano inválidas.');
+    clean[pid] = {};
+    for (const [k, v] of Object.entries(acts)) {
+      if (!/^[\w:-]{1,80}$/.test(k) || typeof v !== 'string' || v.length > 40) throw new HttpError(400, 'Marcações do plano inválidas.');
+      clean[pid][k] = v;
+    }
+  }
+  const json = JSON.stringify(clean);
+  if (json.length > 120000) throw new HttpError(400, 'Muitas marcações guardadas. Fale com a professora.');
+  await ensurePlan();
+  await query(`INSERT INTO plan_checks (user_id, doc, updated_at) VALUES ($1, $2::jsonb, now()) ON CONFLICT (user_id) DO UPDATE SET doc = EXCLUDED.doc, updated_at = now()`, [userId, json]);
+}
+
 /* ---- entregas do aluno ---- */
 async function subsFor(userIds) {
   const where = userIds ? 'WHERE s.user_id = ANY($1)' : 'WHERE s.user_id IS NOT NULL';
   const r = await query(`SELECT s.user_id, hs.homework_id, hs.html, hs.status, hs.submitted_at, hs.updated_at, hs.extra FROM homework_submissions hs JOIN homework h ON h.id = hs.homework_id JOIN students s ON s.id = h.student_id ${where}`, userIds ? [userIds] : []);
   const out = {};
+  await mergePlans(out, userIds);
   if (!r.rows.length) return out;
   const f = await query('SELECT homework_id, file_id, name FROM homework_submission_files WHERE homework_id = ANY($1) ORDER BY file_id', [r.rows.map(x => x.homework_id)]);
   const files = {}; f.rows.forEach(x => { (files[x.homework_id] = files[x.homework_id] || []).push({ id: x.file_id, name: x.name }); });
@@ -81,4 +109,4 @@ async function writeRets(userId, items) {
   });
 }
 
-module.exports = { getPortal, setPortal, delPortal, subsFor, writeSubs, retsFor, writeRets };
+module.exports = { getPortal, setPortal, delPortal, subsFor, writeSubs, writePlan, retsFor, writeRets };
